@@ -2,7 +2,7 @@ name: Trackmania PB Tracker
 
 on:
   schedule:
-    - cron: "32 * * * *"
+    - cron: "35 * * * *"
   workflow_dispatch:
 
 permissions:
