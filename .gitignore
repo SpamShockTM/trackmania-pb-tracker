@@ -1,0 +1,7 @@
+# Never publish local credentials or Python cache files
+.env
+__pycache__/
+*.py[cod]
+
+# Local backups
+backup*/
