@@ -477,7 +477,7 @@ def find_player_records(
 
 
 # ==========================================
-# TIME DISPLAY
+# TIME DISPLAY AND RIVALRY
 # ==========================================
 
 def format_time(milliseconds):
@@ -491,6 +491,64 @@ def format_time(milliseconds):
         return f"{minutes}:{seconds:06.3f}"
 
     return f"{seconds:.3f}s"
+
+
+def get_rivalry_message(old_records, current_records):
+    """
+    Compare the two players' head-to-head times before and after a check.
+    Returns one of the six rivalry messages, or None if the status
+    cannot be established or has not meaningfully changed.
+    """
+
+    player_one, player_two = PLAYERS.keys()
+
+    old_one = old_records.get(player_one)
+    old_two = old_records.get(player_two)
+
+    if not old_one or not old_two:
+        return None
+
+    # Use the latest leaderboard time where available.
+    # Otherwise retain the previously saved time.
+    new_one = current_records.get(player_one) or old_one
+    new_two = current_records.get(player_two) or old_two
+
+    old_time_one = old_one.get("time_ms")
+    old_time_two = old_two.get("time_ms")
+    new_time_one = new_one.get("time_ms")
+    new_time_two = new_two.get("time_ms")
+
+    times = [old_time_one, old_time_two, new_time_one, new_time_two]
+
+    if not all(isinstance(value, (int, float)) for value in times):
+        return None
+
+    # Equal times do not establish a clear head-to-head leader.
+    if old_time_one == old_time_two or new_time_one == new_time_two:
+        return None
+
+    old_leader = player_one if old_time_one < old_time_two else player_two
+    old_trailer = player_two if old_leader == player_one else player_one
+
+    new_leader = player_one if new_time_one < new_time_two else player_two
+    new_trailer = player_two if new_leader == player_one else player_one
+
+    old_gap = abs(old_time_one - old_time_two)
+    new_gap = abs(new_time_one - new_time_two)
+
+    # The player in second place has taken the lead.
+    if new_leader != old_leader:
+        return f"{new_leader} has overtaken {old_leader}"
+
+    # The existing leader has extended their advantage.
+    if new_gap > old_gap:
+        return f"{new_leader} has increased his lead over {new_trailer}"
+
+    # The player in second place has reduced the gap.
+    if new_gap < old_gap:
+        return f"{new_trailer} has closed the gap on {new_leader}"
+
+    return None
 
 
 # ==========================================
@@ -561,6 +619,19 @@ def check_campaign(existing_maps_only=False):
             print("Keeping existing saved records.")
             continue
 
+        # Keep a snapshot of the records before updating either player.
+        old_records = {
+            player_name: saved_track.get(player_name)
+            for player_name in PLAYERS
+        }
+
+        rivalry_message = get_rivalry_message(
+            old_records,
+            current_records,
+        )
+
+        rivalry_message_sent = False
+
         for player_name in PLAYERS:
             current = current_records.get(player_name)
 
@@ -572,7 +643,7 @@ def check_campaign(existing_maps_only=False):
                 continue
 
             new_time = current["time_ms"]
-            old_record = saved_track.get(player_name)
+            old_record = old_records.get(player_name)
 
             if old_record is None:
                 saved_track[player_name] = current
@@ -584,6 +655,20 @@ def check_campaign(existing_maps_only=False):
 
             elif new_time < old_record["time_ms"]:
                 old_time = old_record["time_ms"]
+                old_position = old_record.get("position")
+                new_position = current.get("position")
+
+                improvement = old_time - new_time
+
+                if isinstance(old_position, int):
+                    position_text = (
+                        f"📊 Leaderboard position: "
+                        f"#{new_position} (previously #{old_position})"
+                    )
+                else:
+                    position_text = (
+                        f"📊 Leaderboard position: #{new_position}"
+                    )
 
                 message = (
                     f"🏁 **NEW TRACKMANIA PERSONAL BEST!**\n\n"
@@ -591,9 +676,19 @@ def check_campaign(existing_maps_only=False):
                     f"🗺️ Track: **{track_name}**\n"
                     f"⏱️ Previous PB: {format_time(old_time)}\n"
                     f"🏆 New PB: **{format_time(new_time)}**\n"
-                    f"📊 Leaderboard position: "
-                    f"#{current['position']}"
+                    f"📉 Improvement: **{format_time(improvement)} faster**\n"
+                    f"{position_text}"
                 )
+
+                # Include the rivalry update only once per track check,
+                # even if both players improve during the same check.
+                include_rivalry = (
+                    rivalry_message is not None
+                    and not rivalry_message_sent
+                )
+
+                if include_rivalry:
+                    message += f"\n\n⚔️ **{rivalry_message}**"
 
                 print(
                     f"  NEW PB! {player_name}: "
@@ -603,6 +698,10 @@ def check_campaign(existing_maps_only=False):
                 if send_discord(message):
                     print("  Discord notification sent.")
                     saved_track[player_name] = current
+
+                    if include_rivalry:
+                        rivalry_message_sent = True
+
                 else:
                     print(
                         "  Notification was not sent; keeping the old "
