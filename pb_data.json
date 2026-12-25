@@ -49,11 +49,11 @@
         "v96wCr7mP5xEGxNLSnZC6DAp4se": {
             "SpamShock": {
                 "time_ms": 22535,
-                "position": 6167
+                "position": 6168
             },
             "crisfer_96": {
                 "time_ms": 22407,
-                "position": 4124
+                "position": 4125
             },
             "_not_found_until": {}
         },
@@ -104,18 +104,18 @@
         "bhUUSH5VObphEXdiTefufnQRgqe": {
             "SpamShock": {
                 "time_ms": 30467,
-                "position": 8457
+                "position": 8458
             },
             "crisfer_96": {
                 "time_ms": 30252,
-                "position": 4756
+                "position": 4757
             },
             "_not_found_until": {}
         },
         "C2gHk3vNJKbcvS9HNkcsZsXDkxf": {
             "SpamShock": {
                 "time_ms": 32694,
-                "position": 6891
+                "position": 6892
             },
             "crisfer_96": {
                 "time_ms": 32571,
@@ -170,11 +170,11 @@
         "329LW2no6y6MSODVtejfO19yaMd": {
             "SpamShock": {
                 "time_ms": 53631,
-                "position": 5310
+                "position": 5312
             },
             "crisfer_96": {
                 "time_ms": 53524,
-                "position": 4574
+                "position": 4575
             },
             "_not_found_until": {}
         },
@@ -231,11 +231,11 @@
         "FUrAZFVkgl9dZKpVFPlpvSf0plc": {
             "SpamShock": {
                 "time_ms": 88107,
-                "position": 7516
+                "position": 7517
             },
             "crisfer_96": {
-                "time_ms": 89825,
-                "position": 8618
+                "time_ms": 88498,
+                "position": 7750
             },
             "_not_found_until": {}
         },
@@ -255,7 +255,7 @@
             },
             "crisfer_96": {
                 "time_ms": 71773,
-                "position": 3884
+                "position": 3885
             },
             "_not_found_until": {}
         },
