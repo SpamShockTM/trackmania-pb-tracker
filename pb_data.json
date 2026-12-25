@@ -49,7 +49,7 @@
         "v96wCr7mP5xEGxNLSnZC6DAp4se": {
             "SpamShock": {
                 "time_ms": 22535,
-                "position": 6168
+                "position": 6169
             },
             "crisfer_96": {
                 "time_ms": 22407,
@@ -104,7 +104,7 @@
         "bhUUSH5VObphEXdiTefufnQRgqe": {
             "SpamShock": {
                 "time_ms": 30467,
-                "position": 8458
+                "position": 8459
             },
             "crisfer_96": {
                 "time_ms": 30252,
@@ -115,11 +115,11 @@
         "C2gHk3vNJKbcvS9HNkcsZsXDkxf": {
             "SpamShock": {
                 "time_ms": 32694,
-                "position": 6893
+                "position": 6894
             },
             "crisfer_96": {
                 "time_ms": 32571,
-                "position": 5034
+                "position": 5035
             },
             "_not_found_until": {}
         },
@@ -231,18 +231,18 @@
         "FUrAZFVkgl9dZKpVFPlpvSf0plc": {
             "SpamShock": {
                 "time_ms": 88107,
-                "position": 7518
+                "position": 7519
             },
             "crisfer_96": {
                 "time_ms": 86441,
-                "position": 6491
+                "position": 6492
             },
             "_not_found_until": {}
         },
         "V7eUfkrrczwLX33j4geGUglMBT1": {
             "SpamShock": {
                 "time_ms": 67918,
-                "position": 3385
+                "position": 3386
             },
             "_not_found_until": {
                 "crisfer_96": 1798221729.2417614
