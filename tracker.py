@@ -493,62 +493,175 @@ def format_time(milliseconds):
     return f"{seconds:.3f}s"
 
 
-def get_rivalry_message(old_records, current_records):
+def format_pb_time(milliseconds):
+    """Format a Trackmania PB without adding a trailing seconds suffix."""
+    minutes = milliseconds // 60000
+    seconds = (milliseconds % 60000) / 1000
+
+    if minutes:
+        return f"{minutes}:{seconds:06.3f}"
+
+    return f"{seconds:.3f}"
+
+
+def format_seconds(milliseconds):
+    """Format a time difference in seconds to three decimal places."""
+    return f"{milliseconds / 1000:.3f}s"
+
+
+def build_pb_notification(
+    player_name,
+    track_name,
+    new_time,
+    old_time,
+    old_records,
+    current_records,
+):
     """
-    Compare the two players' head-to-head times before and after a check.
-    Returns one of the six rivalry messages, or None if the status
-    cannot be established or has not meaningfully changed.
+    Build a single-sentence PB notification describing the player's
+    current position in the head-to-head rivalry.
     """
 
-    player_one, player_two = PLAYERS.keys()
+    opponent_name = next(
+        name for name in PLAYERS if name != player_name
+    )
 
-    old_one = old_records.get(player_one)
-    old_two = old_records.get(player_two)
+    opponent_record = (
+        current_records.get(opponent_name)
+        or old_records.get(opponent_name)
+    )
 
-    if not old_one or not old_two:
-        return None
+    improvement = old_time - new_time
+    new_time_text = format_pb_time(new_time)
+    improvement_text = format_seconds(improvement)
 
-    # Use the latest leaderboard time where available.
-    # Otherwise retain the previously saved time.
-    new_one = current_records.get(player_one) or old_one
-    new_two = current_records.get(player_two) or old_two
+    if not opponent_record or opponent_record.get("time_ms") is None:
+        return (
+            f"{player_name} has set a new personal best on {track_name} "
+            f"of {new_time_text}, beating his old time by "
+            f"{improvement_text}."
+        )
 
-    old_time_one = old_one.get("time_ms")
-    old_time_two = old_two.get("time_ms")
-    new_time_one = new_one.get("time_ms")
-    new_time_two = new_two.get("time_ms")
+    opponent_time = opponent_record["time_ms"]
+    opponent_time_text = format_pb_time(opponent_time)
+    gap = abs(new_time - opponent_time)
+    gap_text = format_seconds(gap)
 
-    times = [old_time_one, old_time_two, new_time_one, new_time_two]
+    old_opponent_record = old_records.get(opponent_name)
+    old_opponent_time = (
+        old_opponent_record.get("time_ms")
+        if old_opponent_record
+        else None
+    )
 
-    if not all(isinstance(value, (int, float)) for value in times):
-        return None
+    # If there is no previous opponent PB to compare against, describe
+    # the current head-to-head position without guessing how it changed.
+    if not isinstance(old_opponent_time, (int, float)):
+        if new_time < opponent_time:
+            return (
+                f"{player_name} has taken the lead over {opponent_name} "
+                f"on {track_name}, setting a new personal best of "
+                f"{new_time_text}, beating his old time by "
+                f"{improvement_text} and leading {opponent_name}'s time "
+                f"of {opponent_time_text} by {gap_text}."
+            )
 
-    # Equal times do not establish a clear head-to-head leader.
-    if old_time_one == old_time_two or new_time_one == new_time_two:
-        return None
+        if new_time > opponent_time:
+            return (
+                f"{player_name} is trailing {opponent_name} on {track_name}, "
+                f"setting a new personal best of {new_time_text}, "
+                f"beating his old time by {improvement_text}, and now "
+                f"trailing {opponent_name}'s time of {opponent_time_text} "
+                f"by {gap_text}."
+            )
 
-    old_leader = player_one if old_time_one < old_time_two else player_two
-    old_trailer = player_two if old_leader == player_one else player_one
+        return (
+            f"{player_name} has drawn level with {opponent_name} on "
+            f"{track_name}, setting a new personal best of {new_time_text} "
+            f"and beating his old time by {improvement_text}."
+        )
 
-    new_leader = player_one if new_time_one < new_time_two else player_two
-    new_trailer = player_two if new_leader == player_one else player_one
+    old_player_record = old_records.get(player_name)
+    old_player_time = (
+        old_player_record.get("time_ms")
+        if old_player_record
+        else None
+    )
 
-    old_gap = abs(old_time_one - old_time_two)
-    new_gap = abs(new_time_one - new_time_two)
+    if not isinstance(old_player_time, (int, float)):
+        old_player_time = old_time
 
-    # The player in second place has taken the lead.
-    if new_leader != old_leader:
-        return f"{new_leader} has overtaken {old_leader}"
+    old_gap = abs(old_player_time - old_opponent_time)
+    player_now_leads = new_time < opponent_time
+    player_previously_led = old_player_time < old_opponent_time
 
-    # The existing leader has extended their advantage.
-    if new_gap > old_gap:
-        return f"{new_leader} has increased his lead over {new_trailer}"
+    if new_time == opponent_time:
+        return (
+            f"{player_name} has drawn level with {opponent_name} on "
+            f"{track_name}, setting a new personal best of {new_time_text}, "
+            f"beating his old time by {improvement_text}."
+        )
 
-    # The player in second place has reduced the gap.
-    if new_gap < old_gap:
-        return f"{new_trailer} has closed the gap on {new_leader}"
+    if player_now_leads:
+        if not player_previously_led:
+            opening = f"{player_name} has overtaken {opponent_name}"
+            ending = (
+                f"and beating {opponent_name}'s time of "
+                f"{opponent_time_text} by {gap_text}."
+            )
+        elif gap > old_gap:
+            opening = f"{player_name} has increased the lead on {opponent_name}"
+            ending = (
+                f"now leading {opponent_name}'s time of "
+                f"{opponent_time_text} by {gap_text}."
+            )
+        elif gap < old_gap:
+            opening = (
+                f"{player_name} has seen his lead over "
+                f"{opponent_name} reduced"
+            )
+            ending = (
+                f"now leading {opponent_name}'s time of "
+                f"{opponent_time_text} by {gap_text}."
+            )
+        else:
+            opening = f"{player_name} has maintained his lead over {opponent_name}"
+            ending = (
+                f"still leading {opponent_name}'s time of "
+                f"{opponent_time_text} by {gap_text}."
+            )
 
-    return None
+    else:
+        if player_previously_led:
+            opening = f"{player_name} has lost the lead to {opponent_name}"
+            ending = (
+                f"now trailing {opponent_name}'s time of "
+                f"{opponent_time_text} by {gap_text}."
+            )
+        elif gap < old_gap:
+            opening = f"{player_name} has closed the lead on {opponent_name}"
+            ending = (
+                f"now trailing {opponent_name}'s time of "
+                f"{opponent_time_text} by {gap_text}."
+            )
+        elif gap > old_gap:
+            opening = f"{player_name} has fallen further behind {opponent_name}"
+            ending = (
+                f"but now trailing {opponent_name}'s new personal best "
+                f"time of {opponent_time_text} by {gap_text}."
+            )
+        else:
+            opening = f"{player_name} has maintained the gap to {opponent_name}"
+            ending = (
+                f"still trailing {opponent_name}'s time of "
+                f"{opponent_time_text} by {gap_text}."
+            )
+
+    return (
+        f"{opening} on {track_name}, setting a new personal best of "
+        f"{new_time_text}, beating his old time by {improvement_text}, "
+        f"{ending}"
+    )
 
 
 # ==========================================
@@ -625,13 +738,6 @@ def check_campaign(existing_maps_only=False):
             for player_name in PLAYERS
         }
 
-        rivalry_message = get_rivalry_message(
-            old_records,
-            current_records,
-        )
-
-        rivalry_message_sent = False
-
         for player_name in PLAYERS:
             current = current_records.get(player_name)
 
@@ -660,35 +766,18 @@ def check_campaign(existing_maps_only=False):
 
                 improvement = old_time - new_time
 
-                if isinstance(old_position, int):
-                    position_text = (
-                        f"📊 Leaderboard position: "
-                        f"#{new_position} (previously #{old_position})"
-                    )
-                else:
-                    position_text = (
-                        f"📊 Leaderboard position: #{new_position}"
-                    )
-
-                message = (
-                    f"🏁 **NEW TRACKMANIA PERSONAL BEST!**\n\n"
-                    f"👤 Player: **{player_name}**\n"
-                    f"🗺️ Track: **{track_name}**\n"
-                    f"⏱️ Previous PB: {format_time(old_time)}\n"
-                    f"🏆 New PB: **{format_time(new_time)}**\n"
-                    f"📉 Improvement: **{format_time(improvement)} faster**\n"
-                    f"{position_text}"
+                short_track_name = (
+                    f"{campaign['name'].split()[0]} {track['position']:02d}"
                 )
 
-                # Include the rivalry update only once per track check,
-                # even if both players improve during the same check.
-                include_rivalry = (
-                    rivalry_message is not None
-                    and not rivalry_message_sent
+                message = build_pb_notification(
+                    player_name=player_name,
+                    track_name=short_track_name,
+                    new_time=new_time,
+                    old_time=old_time,
+                    old_records=old_records,
+                    current_records=current_records,
                 )
-
-                if include_rivalry:
-                    message += f"\n\n⚔️ **{rivalry_message}**"
 
                 print(
                     f"  NEW PB! {player_name}: "
@@ -698,9 +787,6 @@ def check_campaign(existing_maps_only=False):
                 if send_discord(message):
                     print("  Discord notification sent.")
                     saved_track[player_name] = current
-
-                    if include_rivalry:
-                        rivalry_message_sent = True
 
                 else:
                     print(
