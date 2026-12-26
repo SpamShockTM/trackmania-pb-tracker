@@ -1,3 +1,4 @@
+
 name: Trackmania PB Tracker
 
 on:
@@ -33,6 +34,11 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python tracker.py --once
+
+      - name: Update Discord campaign leaderboard
+        env:
+          LEADERBOARD_DISCORD_WEBHOOK_URL: ${{ secrets.LEADERBOARD_DISCORD_WEBHOOK_URL }}
+        run: python leaderboard.py
 
       - name: Save updated PB data
         run: |
