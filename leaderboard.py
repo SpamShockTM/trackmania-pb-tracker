@@ -14,6 +14,13 @@ DATA_FILE = FOLDER / "pb_data.json"
 load_dotenv(FOLDER / ".env")
 WEBHOOK_URL = os.getenv("LEADERBOARD_DISCORD_WEBHOOK_URL")
 
+GREEN = "\u001b[32m"
+RED = "\u001b[31m"
+YELLOW = "\u001b[33m"
+CYAN = "\u001b[36m"
+GREY = "\u001b[90m"
+RESET = "\u001b[0m"
+
 
 def get_json(url):
     request = urllib.request.Request(
@@ -58,9 +65,12 @@ def format_rank(record):
 
 
 def build_description(maps, records, campaign_name):
-    # The campaign API's playlist entries do not reliably include a position
-    # field. The sorted playlist order is the track order, starting at 01.
-    rows = []
+    season_name = campaign_name.split()[0]
+    lines = [
+        f"{CYAN}🏁 {campaign_name.upper()} — HEAD-TO-HEAD{RESET}",
+        "",
+    ]
+
     for track_number, track in enumerate(maps, start=1):
         map_uid = track.get("mapUid")
         if not map_uid:
@@ -71,50 +81,42 @@ def build_description(maps, records, campaign_name):
         crisfer = saved_track.get("crisfer_96")
         spam_time = spamshock.get("time_ms") if spamshock else None
         crisfer_time = crisfer.get("time_ms") if crisfer else None
-
-        spam_cell = format_time(spam_time)
-        crisfer_cell = format_time(crisfer_time)
-        spam_rank = format_rank(spamshock)
-        crisfer_rank = format_rank(crisfer)
-
-        if spam_time is not None:
-            spam_cell += f" ({spam_rank})"
-        if crisfer_time is not None:
-            crisfer_cell += f" ({crisfer_rank})"
+        track_name = f"{season_name} {track_number:02d}"
 
         if spam_time is not None and crisfer_time is not None:
             if spam_time < crisfer_time:
-                spam_cell = f"* {spam_cell}"
-                crisfer_cell += f" (+{format_time(crisfer_time - spam_time)})"
+                spam_prefix, spam_colour = "🏆", GREEN
+                crisfer_prefix, crisfer_colour = "  ", RED
             elif crisfer_time < spam_time:
-                crisfer_cell = f"* {crisfer_cell}"
-                spam_cell += f" (+{format_time(spam_time - crisfer_time)})"
+                spam_prefix, spam_colour = "  ", RED
+                crisfer_prefix, crisfer_colour = "🏆", GREEN
             else:
-                spam_cell = f"= {spam_cell}"
-                crisfer_cell = f"= {crisfer_cell}"
+                spam_prefix, spam_colour = "🤝", YELLOW
+                crisfer_prefix, crisfer_colour = "🤝", YELLOW
+        else:
+            spam_prefix, spam_colour = "  ", GREY
+            crisfer_prefix, crisfer_colour = "  ", GREY
 
-        season_name = campaign_name.split()[0]
-        track_name = f"{season_name} {track_number:02d}"
-        rows.append((track_name, spam_cell, crisfer_cell))
+        spam_line = f"{spam_prefix} SpamShock: {format_time(spam_time)}"
+        crisfer_line = f"{crisfer_prefix} crisfer_96: {format_time(crisfer_time)}"
 
-    track_width = max(len("Track"), *(len(row[0]) for row in rows))
-    spam_width = max(len("SpamShock"), *(len(row[1]) for row in rows))
+        if spam_time is not None:
+            spam_line += f" ({format_rank(spamshock)})"
+        if crisfer_time is not None:
+            crisfer_line += f" ({format_rank(crisfer)})"
 
-    lines = [
-        f"{'Track'.ljust(track_width)}  {'SpamShock'.ljust(spam_width)}  crisfer_96",
-        f"{'-' * track_width}  {'-' * spam_width}  {'-' * len('crisfer_96')}",
-    ]
-    for track_name, spam_cell, crisfer_cell in rows:
-        lines.append(
-            f"{track_name.ljust(track_width)}  "
-            f"{spam_cell.ljust(spam_width)}  {crisfer_cell}"
-        )
+        lines.append(f"{CYAN}━━ {track_name} ━━{RESET}")
+        lines.append(f"{spam_colour}{spam_line}{RESET}")
+        lines.append(f"{crisfer_colour}{crisfer_line}{RESET}")
+        lines.append("")
 
     lines.extend([
-        "",
-        "* = faster PB    = = tied PB",
+        f"{GREEN}🏆 Faster PB{RESET}   "
+        f"{YELLOW}🤝 Tied PB{RESET}   "
+        f"{RED}Slower PB{RESET}",
     ])
-    description = "```text\n" + "\n".join(lines) + "\n```"
+
+    description = "```ansi\n" + "\n".join(lines) + "\n```"
     if len(description) > 4096:
         raise RuntimeError(
             "The leaderboard is too long for one Discord embed "
@@ -150,6 +152,7 @@ def publish_leaderboard(data, embed):
             if error.code != 404:
                 raise
             print("Saved message not found; creating a replacement.")
+
     create_url = WEBHOOK_URL + ("&" if "?" in WEBHOOK_URL else "?") + "wait=true"
     result = discord_request(create_url, "POST", payload)
     new_message_id = result.get("id")
@@ -173,9 +176,9 @@ def main():
     maps = campaign.get("playlist") or []
     if not maps:
         raise RuntimeError("No campaign tracks were returned by Trackmania.io.")
+
     maps.sort(key=lambda item: item.get("position", 0))
     campaign_name = campaign.get("name", "Seasonal Campaign")
-
     description = build_description(
         maps, data.get("records", {}), campaign_name
     )
