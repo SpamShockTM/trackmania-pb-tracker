@@ -3,33 +3,21 @@ import os
 import urllib.request
 import urllib.error
 from pathlib import Path
-
 from dotenv import load_dotenv
 
 CAMPAIGN_ID = 157584
 BASE_URL = "https://trackmania.io/api"
 FOLDER = Path(__file__).resolve().parent
 DATA_FILE = FOLDER / "pb_data.json"
-
 load_dotenv(FOLDER / ".env")
 WEBHOOK_URL = os.getenv("LEADERBOARD_DISCORD_WEBHOOK_URL")
 
-GREEN = "\u001b[32m"
-RED = "\u001b[31m"
-YELLOW = "\u001b[33m"
-CYAN = "\u001b[36m"
-GREY = "\u001b[90m"
-RESET = "\u001b[0m"
-
 
 def get_json(url):
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "SpamShock-TrackmaniaLeaderboard/1.0",
-            "Accept": "application/json",
-        },
-    )
+    request = urllib.request.Request(url, headers={
+        "User-Agent": "SpamShock-TrackmaniaLeaderboard/1.0",
+        "Accept": "application/json",
+    })
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read().decode("utf-8"))
 
@@ -48,14 +36,12 @@ def save_data(data):
     temporary_file.replace(DATA_FILE)
 
 
-def format_time(milliseconds):
-    if milliseconds is None:
+def format_time(ms):
+    if ms is None:
         return "—"
-    minutes = milliseconds // 60000
-    seconds = (milliseconds % 60000) / 1000
-    if minutes:
-        return f"{minutes}:{seconds:06.3f}"
-    return f"{seconds:.3f}s"
+    minutes = ms // 60000
+    seconds = (ms % 60000) / 1000
+    return f"{minutes}:{seconds:06.3f}" if minutes else f"{seconds:.3f}"
 
 
 def format_rank(record):
@@ -65,87 +51,89 @@ def format_rank(record):
 
 
 def build_description(maps, records, campaign_name):
-    season_name = campaign_name.split()[0]
-    lines = [
-        f"{CYAN}🏁 {campaign_name.upper()} — HEAD-TO-HEAD{RESET}",
-        "",
-    ]
+    season = campaign_name.split()[0]
+    width = len("crisfer_96")
+    lines = [f"🏁 {campaign_name.upper()} — HEAD-TO-HEAD", ""]
 
-    for track_number, track in enumerate(maps, start=1):
+    for number, track in enumerate(maps, start=1):
         map_uid = track.get("mapUid")
         if not map_uid:
             continue
 
-        saved_track = records.get(map_uid, {})
-        spamshock = saved_track.get("SpamShock")
-        crisfer = saved_track.get("crisfer_96")
-        spam_time = spamshock.get("time_ms") if spamshock else None
-        crisfer_time = crisfer.get("time_ms") if crisfer else None
-        track_name = f"{season_name} {track_number:02d}"
-
-        if spam_time is not None and crisfer_time is not None:
-            if spam_time < crisfer_time:
-                spam_prefix, spam_colour = "🏆", GREEN
-                crisfer_prefix, crisfer_colour = "  ", RED
-            elif crisfer_time < spam_time:
-                spam_prefix, spam_colour = "  ", RED
-                crisfer_prefix, crisfer_colour = "🏆", GREEN
+        saved = records.get(map_uid, {})
+        players = []
+        missing = []
+        for name in ("SpamShock", "crisfer_96"):
+            record = saved.get(name)
+            ms = record.get("time_ms") if record else None
+            if ms is None:
+                missing.append(name)
             else:
-                spam_prefix, spam_colour = "🤝", YELLOW
-                crisfer_prefix, crisfer_colour = "🤝", YELLOW
-        else:
-            spam_prefix, spam_colour = "  ", GREY
-            crisfer_prefix, crisfer_colour = "  ", GREY
+                players.append((name, ms, record))
 
-        spam_line = f"{spam_prefix} SpamShock: {format_time(spam_time)}"
-        crisfer_line = f"{crisfer_prefix} crisfer_96: {format_time(crisfer_time)}"
+        players.sort(key=lambda item: item[1])
+        lines.append(f"━━ {season} {number:02d} ━━")
 
-        if spam_time is not None:
-            spam_line += f" ({format_rank(spamshock)})"
-        if crisfer_time is not None:
-            crisfer_line += f" ({format_rank(crisfer)})"
+        if len(players) == 2:
+            first, second = players
+            gap = second[1] - first[1]
+            if gap == 0:
+                lines.append(
+                    f"🤝 {first[0].ljust(width)}  {format_time(first[1])} "
+                    f"({format_rank(first[2])})"
+                )
+                lines.append(
+                    f"🤝 {second[0].ljust(width)}  {format_time(second[1])} "
+                    f"({format_rank(second[2])})  (TIED)"
+                )
+            else:
+                lines.append(
+                    f"🏆 {first[0].ljust(width)}  {format_time(first[1])} "
+                    f"({format_rank(first[2])})"
+                )
+                lines.append(
+                    f"   {second[0].ljust(width)}  {format_time(second[1])} "
+                    f"({format_rank(second[2])})  (+{format_time(gap)})"
+                )
+        elif len(players) == 1:
+            name, ms, record = players[0]
+            lines.append(
+                f"•  {name.ljust(width)}  {format_time(ms)} "
+                f"({format_rank(record)})"
+            )
 
-        lines.append(f"{CYAN}━━ {track_name} ━━{RESET}")
-        lines.append(f"{spam_colour}{spam_line}{RESET}")
-        lines.append(f"{crisfer_colour}{crisfer_line}{RESET}")
+        for name in missing:
+            lines.append(f"   {name.ljust(width)}  —")
+        if not players:
+            lines.append("   No personal bests recorded")
         lines.append("")
 
-    lines.extend([
-        f"{GREEN}🏆 Faster PB{RESET}   "
-        f"{YELLOW}🤝 Tied PB{RESET}   "
-        f"{RED}Slower PB{RESET}",
-    ])
-
-    description = "```ansi\n" + "\n".join(lines) + "\n```"
+    lines.append("🏆 Faster PB    (+time) = gap to the faster PB")
+    description = "```text\n" + "\n".join(lines) + "\n```"
     if len(description) > 4096:
         raise RuntimeError(
-            "The leaderboard is too long for one Discord embed "
-            f"({len(description)} characters)."
+            f"Leaderboard too long for one Discord embed ({len(description)} chars)."
         )
     return description
 
 
 def discord_request(url, method, payload=None):
-    body = None
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"User-Agent": "TrackmaniaLeaderboard/1.0"}
-    if payload is not None:
-        body = json.dumps(payload).encode("utf-8")
+    if body is not None:
         headers["Content-Type"] = "application/json"
-    request = urllib.request.Request(
-        url, data=body, headers=headers, method=method
-    )
+    request = urllib.request.Request(url, data=body, headers=headers, method=method)
     with urllib.request.urlopen(request, timeout=30) as response:
-        response_body = response.read().decode("utf-8")
-        return json.loads(response_body) if response_body else {}
+        result = response.read().decode("utf-8")
+        return json.loads(result) if result else {}
 
 
 def publish_leaderboard(data, embed):
-    message_id = data.get("_leaderboard_message_id")
     payload = {"embeds": [embed]}
+    message_id = data.get("_leaderboard_message_id")
     if message_id:
-        edit_url = f"{WEBHOOK_URL}/messages/{message_id}"
         try:
-            discord_request(edit_url, "PATCH", payload)
+            discord_request(f"{WEBHOOK_URL}/messages/{message_id}", "PATCH", payload)
             print(f"Updated existing leaderboard message ({message_id}).")
             return
         except urllib.error.HTTPError as error:
@@ -153,15 +141,14 @@ def publish_leaderboard(data, embed):
                 raise
             print("Saved message not found; creating a replacement.")
 
-    create_url = WEBHOOK_URL + ("&" if "?" in WEBHOOK_URL else "?") + "wait=true"
-    result = discord_request(create_url, "POST", payload)
-    new_message_id = result.get("id")
-    if not new_message_id:
+    separator = "&" if "?" in WEBHOOK_URL else "?"
+    result = discord_request(WEBHOOK_URL + separator + "wait=true", "POST", payload)
+    new_id = result.get("id")
+    if not new_id:
         raise RuntimeError("Discord did not return a message ID.")
-
-    data["_leaderboard_message_id"] = new_message_id
+    data["_leaderboard_message_id"] = new_id
     save_data(data)
-    print(f"Created leaderboard message ({new_message_id}).")
+    print(f"Created leaderboard message ({new_id}).")
 
 
 def main():
@@ -170,28 +157,18 @@ def main():
             "LEADERBOARD_DISCORD_WEBHOOK_URL is missing. "
             "Check the GitHub Actions secret or local .env file."
         )
-
     data = load_data()
     campaign = get_json(f"{BASE_URL}/campaign/seasonal/{CAMPAIGN_ID}")
     maps = campaign.get("playlist") or []
     if not maps:
         raise RuntimeError("No campaign tracks were returned by Trackmania.io.")
-
     maps.sort(key=lambda item: item.get("position", 0))
     campaign_name = campaign.get("name", "Seasonal Campaign")
-    description = build_description(
-        maps, data.get("records", {}), campaign_name
-    )
-
+    description = build_description(maps, data.get("records", {}), campaign_name)
     embed = {
         "title": f"{campaign_name} — Head-to-Head PB Leaderboard",
         "description": description,
-        "footer": {
-            "text": (
-                "Personal bests and worldwide ranks from "
-                "the Trackmania PB tracker"
-            )
-        },
+        "footer": {"text": "Personal bests and worldwide ranks from the Trackmania PB tracker"},
     }
     publish_leaderboard(data, embed)
     print("Leaderboard update complete.")
