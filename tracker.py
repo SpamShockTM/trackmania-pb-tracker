@@ -752,12 +752,36 @@ def check_campaign(existing_maps_only=False):
             old_record = old_records.get(player_name)
 
             if old_record is None:
-                saved_track[player_name] = current
+                # First discovery inside the top 10,000 is treated as a new PB.
+                # There is no known previous time, so do not invent an
+                # improvement amount; report the discovered time and rank.
+                short_track_name = (
+                    f"{campaign['name'].split()[0]} {track['position']:02d}"
+                )
+                message = (
+                    f"{player_name} has recorded a new personal best on "
+                    f"{short_track_name}, entering the worldwide top 10,000 "
+                    f"with a time of {format_pb_time(new_time)} "
+                    f"(rank #{current['position']:,})."
+                )
+
                 print(
-                    f"  {player_name}: baseline saved - "
+                    f"  NEWLY DISCOVERED TOP 10,000 PB! {player_name}: "
                     f"{format_time(new_time)} "
                     f"(position #{current['position']})"
                 )
+
+                if send_discord(message):
+                    print("  Discord notification sent.")
+                    saved_track[player_name] = current
+                else:
+                    print(
+                        "  Notification was not sent; leaving this PB "
+                        "unsaved so it can be rediscovered and notified."
+                    )
+                    saved_track.setdefault("_not_found_until", {})[
+                        player_name
+                    ] = time.time() + 24 * 60 * 60
 
             elif new_time < old_record["time_ms"]:
                 old_time = old_record["time_ms"]
