@@ -1,3 +1,4 @@
+
 import json
 import os
 import urllib.request
@@ -5,13 +6,8 @@ import urllib.error
 from pathlib import Path
 from dotenv import load_dotenv
 
-# ==========================================
-# CONFIGURATION
-# ==========================================
-
-CAMPAIGN_ID = 157584  # Fall 2026
+CAMPAIGN_ID = 157584
 BASE_URL = "https://trackmania.io/api"
-
 FOLDER = Path(__file__).resolve().parent
 DATA_FILE = FOLDER / "pb_data.json"
 
@@ -21,10 +17,6 @@ WEBHOOK_URL = os.getenv("WORLD_RANKINGS_DISCORD_WEBHOOK_URL")
 PLAYERS = ("SpamShock", "crisfer_96")
 TOP_COUNT = 25
 
-
-# ==========================================
-# HTTP AND SAVED DATA
-# ==========================================
 
 def get_json(url):
     request = urllib.request.Request(
@@ -41,7 +33,6 @@ def get_json(url):
 def load_data():
     if not DATA_FILE.exists():
         raise RuntimeError("pb_data.json was not found.")
-
     with open(DATA_FILE, "r", encoding="utf-8") as file:
         return json.load(file)
 
@@ -53,10 +44,6 @@ def save_data(data):
     temporary_file.replace(DATA_FILE)
 
 
-# ==========================================
-# FORMATTING
-# ==========================================
-
 def format_time(milliseconds):
     minutes = milliseconds // 60000
     seconds = (milliseconds % 60000) / 1000
@@ -64,56 +51,42 @@ def format_time(milliseconds):
 
 
 def medal_for(position):
-    return {
-        1: "🥇",
-        2: "🥈",
-        3: "🥉",
-    }.get(position, "  ")
+    return {1: "🥇", 2: "🥈", 3: "🥉"}.get(position, "  ")
 
 
-# ==========================================
-# BUILD TOP 25
-# ==========================================
-
-def collect_ranked_records(campaign, records):
-    campaign_name = campaign.get("name", "Seasonal Campaign")
+def collect_ranked_records(maps, records, campaign_name):
     season = campaign_name.split()[0]
+    ranked = []
 
-    track_names = {}
-    for item in campaign.get("playlist") or []:
-        map_uid = item.get("mapUid")
+    maps.sort(key=lambda item: int(item.get("position", 0)))
+
+    for number, track in enumerate(maps, start=1):
+        map_uid = track.get("mapUid")
         if not map_uid:
             continue
 
-        track_number = item.get("position")
-        if not isinstance(track_number, int):
-            continue
-
-        track_names[map_uid] = f"{season} {track_number:02d}"
-
-    ranked = []
-
-    for map_uid, track_records in records.items():
-        track_name = track_names.get(map_uid)
-        if not track_name:
-            continue
+        saved = records.get(map_uid, {})
+        track_name = f"{season} {number:02d}"
 
         for player_name in PLAYERS:
-            record = track_records.get(player_name) or {}
+            record = saved.get(player_name)
+
+            if not record:
+                continue
+
             world_rank = record.get("position")
             time_ms = record.get("time_ms")
 
-            if not isinstance(world_rank, int) or not isinstance(time_ms, (int, float)):
+            if world_rank is None or time_ms is None:
                 continue
 
             ranked.append({
                 "player": player_name,
-                "time_ms": time_ms,
-                "world_rank": world_rank,
+                "time_ms": int(time_ms),
+                "world_rank": int(world_rank),
                 "track": track_name,
             })
 
-    # Best worldwide rank first. Time and player name make ties deterministic.
     ranked.sort(
         key=lambda item: (
             item["world_rank"],
@@ -122,12 +95,15 @@ def collect_ranked_records(campaign, records):
         )
     )
 
+    print(f"Campaign tracks checked: {len(maps)}")
+    print(f"Saved ranked records found: {len(ranked)}")
+
     return ranked[:TOP_COUNT]
 
 
-def build_description(ranked):
+def build_description(ranked, campaign_name):
     lines = [
-        "🏆 FALL 2026 — BEST WORLD RANKINGS",
+        f"🏆 {campaign_name.upper()} — BEST WORLD RANKINGS",
         "SpamShock + crisfer_96 | Top 25 PBs by worldwide rank",
         "",
     ]
@@ -137,6 +113,7 @@ def build_description(ranked):
     else:
         for index, item in enumerate(ranked, start=1):
             medal = medal_for(index)
+
             lines.append(
                 f"{medal} #{index:02d}  "
                 f"{item['player']:<11} "
@@ -152,6 +129,7 @@ def build_description(ranked):
     ])
 
     description = "```text\n" + "\n".join(lines) + "\n```"
+
     if len(description) > 4096:
         raise RuntimeError(
             f"World rankings description is too long ({len(description)} characters)."
@@ -160,12 +138,9 @@ def build_description(ranked):
     return description
 
 
-# ==========================================
-# DISCORD MESSAGE
-# ==========================================
-
 def discord_request(url, method, payload=None):
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
+
     headers = {"User-Agent": "TrackmaniaWorldRankings/1.0"}
 
     if body is not None:
@@ -196,12 +171,15 @@ def publish_leaderboard(data, embed):
             )
             print(f"Updated existing world rankings message ({message_id}).")
             return
+
         except urllib.error.HTTPError as error:
             if error.code != 404:
                 raise
+
             print("Saved world rankings message not found; creating a replacement.")
 
     separator = "&" if "?" in WEBHOOK_URL else "?"
+
     result = discord_request(
         WEBHOOK_URL + separator + "wait=true",
         "POST",
@@ -209,35 +187,45 @@ def publish_leaderboard(data, embed):
     )
 
     new_id = result.get("id")
+
     if not new_id:
         raise RuntimeError("Discord did not return a message ID.")
 
     data["_world_rankings_message_id"] = new_id
     save_data(data)
+
     print(f"Created world rankings message ({new_id}).")
 
-
-# ==========================================
-# MAIN
-# ==========================================
 
 def main():
     if not WEBHOOK_URL:
         raise RuntimeError(
             "WORLD_RANKINGS_DISCORD_WEBHOOK_URL is missing. "
-            "Add it as a GitHub Actions secret or to your local .env file."
+            "Check the GitHub Actions secret or local .env file."
         )
 
     data = load_data()
-    campaign = get_json(f"{BASE_URL}/campaign/seasonal/{CAMPAIGN_ID}")
 
-    ranked = collect_ranked_records(
-        campaign,
-        data.get("records", {}),
+    campaign = get_json(
+        f"{BASE_URL}/campaign/seasonal/{CAMPAIGN_ID}"
     )
 
-    description = build_description(ranked)
+    maps = campaign.get("playlist") or []
+
+    if not maps:
+        raise RuntimeError(
+            "No campaign tracks were returned by Trackmania.io."
+        )
+
     campaign_name = campaign.get("name", "Fall 2026")
+
+    ranked = collect_ranked_records(
+        maps,
+        data.get("records", {}),
+        campaign_name,
+    )
+
+    description = build_description(ranked, campaign_name)
 
     embed = {
         "title": f"{campaign_name} — Best World Rankings (Top 25)",
@@ -248,7 +236,10 @@ def main():
     }
 
     publish_leaderboard(data, embed)
-    print(f"World rankings update complete: {len(ranked)} entries displayed.")
+
+    print(
+        f"World rankings update complete: {len(ranked)} entries displayed."
+    )
 
 
 if __name__ == "__main__":
