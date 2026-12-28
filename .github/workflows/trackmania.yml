@@ -40,6 +40,11 @@ jobs:
           LEADERBOARD_DISCORD_WEBHOOK_URL: ${{ secrets.LEADERBOARD_DISCORD_WEBHOOK_URL }}
         run: python leaderboard.py
 
+      - name: Update Discord best world rankings
+        env:
+          WORLD_RANKINGS_DISCORD_WEBHOOK_URL: ${{ secrets.WORLD_RANKINGS_DISCORD_WEBHOOK_URL }}
+        run: python world_rankings.py
+
       - name: Save updated PB data
         run: |
           git config user.name "github-actions[bot]"
