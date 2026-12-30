@@ -16,7 +16,7 @@
         "kG3Rv5UyAgqu9e05ive6SIOei59": {
             "SpamShock": {
                 "time_ms": 21450,
-                "position": 958
+                "position": 959
             },
             "crisfer_96": {
                 "time_ms": 21407,
@@ -38,7 +38,7 @@
         "86Gl5t02hAzSD7oiiGjzi9p3wN9": {
             "SpamShock": {
                 "time_ms": 20751,
-                "position": 2275
+                "position": 2276
             },
             "crisfer_96": {
                 "time_ms": 20658,
@@ -137,11 +137,11 @@
         "JBzaNvC881cVdRIF2vHmBXAXX3f": {
             "SpamShock": {
                 "time_ms": 29704,
-                "position": 4437
+                "position": 4439
             },
             "crisfer_96": {
                 "time_ms": 29675,
-                "position": 4230
+                "position": 4232
             },
             "_not_found_until": {}
         },
@@ -159,7 +159,7 @@
         "bYG3jvXV8_FdQvihFN1II3vIU0g": {
             "SpamShock": {
                 "time_ms": 29803,
-                "position": 5489
+                "position": 5493
             },
             "crisfer_96": {
                 "time_ms": 29555,
@@ -220,11 +220,11 @@
         "eO5YaC9a_wks7nDc2bcIFfk7PB4": {
             "SpamShock": {
                 "time_ms": 84228,
-                "position": 5530
+                "position": 5531
             },
             "crisfer_96": {
                 "time_ms": 82372,
-                "position": 4245
+                "position": 4246
             },
             "_not_found_until": {}
         },
@@ -242,22 +242,22 @@
         "V7eUfkrrczwLX33j4geGUglMBT1": {
             "SpamShock": {
                 "time_ms": 67918,
-                "position": 3480
+                "position": 3481
             },
             "_not_found_until": {},
             "crisfer_96": {
                 "time_ms": 67603,
-                "position": 3302
+                "position": 3303
             }
         },
         "nuLZ3tXpNxiZKOEprMlntvFZFub": {
             "SpamShock": {
                 "time_ms": 69601,
-                "position": 2132
+                "position": 2133
             },
             "crisfer_96": {
-                "time_ms": 69979,
-                "position": 2428
+                "time_ms": 69589,
+                "position": 2119
             },
             "_not_found_until": {}
         },
