@@ -438,16 +438,9 @@ def find_player_records(
     for player_name, player_id in PLAYERS.items():
         old_record = saved_track.get(player_name)
 
-        # A player outside the first 10,000 ranks (or without a record)
-        # is retried once every 24 hours rather than on every 30-minute run.
-        retry_after = not_found_until.get(player_name, 0)
-        if not old_record and retry_after > time.time():
-            remaining_hours = (retry_after - time.time()) / 3600
-            print(
-                f"  {player_name}: not found previously; "
-                f"next full search in about {remaining_hours:.1f} hours."
-            )
-            continue
+        # Players without a saved PB are searched on every tracker run.
+        # Any old retry timestamp is ignored and cleared.
+        not_found_until.pop(player_name, None)
 
         if old_record:
             current = find_existing_player(
@@ -471,7 +464,8 @@ def find_player_records(
             found[player_name] = current
             not_found_until.pop(player_name, None)
         elif not old_record:
-            not_found_until[player_name] = time.time() + 1 * 60 * 60
+            # No waiting period: this player will be searched again next run.
+            not_found_until.pop(player_name, None)
 
     return found
 
@@ -779,9 +773,9 @@ def check_campaign(existing_maps_only=False):
                         "  Notification was not sent; leaving this PB "
                         "unsaved so it can be rediscovered and notified."
                     )
-                    saved_track.setdefault("_not_found_until", {})[
-                        player_name
-                    ] = time.time() + 24 * 60 * 60
+                    saved_track.setdefault("_not_found_until", {}).pop(
+                        player_name, None
+                    )
 
             elif new_time < old_record["time_ms"]:
                 old_time = old_record["time_ms"]
