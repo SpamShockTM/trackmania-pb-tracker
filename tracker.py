@@ -471,7 +471,7 @@ def find_player_records(
             found[player_name] = current
             not_found_until.pop(player_name, None)
         elif not old_record:
-            not_found_until[player_name] = time.time() + 24 * 60 * 60
+            not_found_until[player_name] = time.time() + 1 * 60 * 60
 
     return found
 
