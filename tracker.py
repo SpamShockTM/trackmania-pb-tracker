@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 # CONFIGURATION
 # ==========================================
 
-CAMPAIGN_ID = 157584
+CAMPAIGN_ID = 168508
 
 CHECK_INTERVAL = 30 * 60
 
@@ -30,7 +30,7 @@ PLAYERS = {
 }
 
 FOLDER = Path(__file__).resolve().parent
-DATA_FILE = FOLDER / "pb_data.json"
+DATA_FILE = FOLDER / "winter_2027_data.json"
 
 load_dotenv(FOLDER / ".env")
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
@@ -698,7 +698,7 @@ def check_campaign(existing_maps_only=False):
         ]
         print(
             f"TEST MODE: checking only the "
-            f"{len(maps_to_check)} maps already in pb_data.json."
+            f"{len(maps_to_check)} maps already in winter_2027_data.json."
         )
     else:
         maps_to_check = maps
@@ -844,7 +844,7 @@ def main():
         return
 
     if "--test-existing" in sys.argv:
-        print("Running one test against maps already saved in pb_data.json.")
+        print("Running one test against maps already saved in winter_2027_data.json.")
         check_campaign(existing_maps_only=True)
         print("\nTest complete. The tracker has not entered its 30-minute loop.")
         return
