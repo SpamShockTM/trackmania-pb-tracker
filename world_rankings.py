@@ -6,10 +6,12 @@ import urllib.error
 from pathlib import Path
 from dotenv import load_dotenv
 
-CAMPAIGN_ID = 157584
+WINTER_CAMPAIGN_ID = 168508
 BASE_URL = "https://trackmania.io/api"
 FOLDER = Path(__file__).resolve().parent
-DATA_FILE = FOLDER / "pb_data.json"
+
+FALL_DATA_FILE = FOLDER / "fall_2026_data.json"
+WINTER_DATA_FILE = FOLDER / "winter_2027_data.json"
 
 load_dotenv(FOLDER / ".env")
 WEBHOOK_URL = os.getenv("WORLD_RANKINGS_DISCORD_WEBHOOK_URL")
@@ -30,18 +32,21 @@ def get_json(url):
         return json.loads(response.read().decode("utf-8"))
 
 
-def load_data():
-    if not DATA_FILE.exists():
-        raise RuntimeError("pb_data.json was not found.")
-    with open(DATA_FILE, "r", encoding="utf-8") as file:
+def load_data(file_path):
+    if not file_path.exists():
+        raise RuntimeError(f"{file_path.name} was not found.")
+
+    with open(file_path, "r", encoding="utf-8") as file:
         return json.load(file)
 
 
-def save_data(data):
-    temporary_file = DATA_FILE.with_suffix(".tmp")
+def save_winter_data(data):
+    temporary_file = WINTER_DATA_FILE.with_suffix(".tmp")
+
     with open(temporary_file, "w", encoding="utf-8") as file:
         json.dump(data, file, indent=4)
-    temporary_file.replace(DATA_FILE)
+
+    temporary_file.replace(WINTER_DATA_FILE)
 
 
 def format_time(milliseconds):
@@ -54,19 +59,12 @@ def medal_for(position):
     return {1: "🥇", 2: "🥈", 3: "🥉"}.get(position, "  ")
 
 
-def collect_ranked_records(maps, records, campaign_name):
-    season = campaign_name.split()[0]
+def collect_fall_records(records):
     ranked = []
 
-    maps.sort(key=lambda item: int(item.get("position", 0)))
-
-    for number, track in enumerate(maps, start=1):
-        map_uid = track.get("mapUid")
-        if not map_uid:
-            continue
-
-        saved = records.get(map_uid, {})
-        track_name = f"{season} {number:02d}"
+    # The archived Fall records retain their original track order.
+    for number, (map_uid, saved) in enumerate(records.items(), start=1):
+        track_name = f"Fall {number:02d}"
 
         for player_name in PLAYERS:
             record = saved.get(player_name)
@@ -87,23 +85,48 @@ def collect_ranked_records(maps, records, campaign_name):
                 "track": track_name,
             })
 
-    ranked.sort(
-        key=lambda item: (
-            item["world_rank"],
-            item["time_ms"],
-            item["player"].casefold(),
-        )
-    )
-
-    print(f"Campaign tracks checked: {len(maps)}")
-    print(f"Saved ranked records found: {len(ranked)}")
-
-    return ranked[:TOP_COUNT]
+    return ranked
 
 
-def build_description(ranked, campaign_name):
+def collect_winter_records(maps, records):
+    ranked = []
+
+    maps.sort(key=lambda item: int(item.get("position", 0)))
+
+    for number, track in enumerate(maps, start=1):
+        map_uid = track.get("mapUid")
+
+        if not map_uid:
+            continue
+
+        saved = records.get(map_uid, {})
+        track_name = f"Winter {number:02d}"
+
+        for player_name in PLAYERS:
+            record = saved.get(player_name)
+
+            if not record:
+                continue
+
+            world_rank = record.get("position")
+            time_ms = record.get("time_ms")
+
+            if world_rank is None or time_ms is None:
+                continue
+
+            ranked.append({
+                "player": player_name,
+                "time_ms": int(time_ms),
+                "world_rank": int(world_rank),
+                "track": track_name,
+            })
+
+    return ranked
+
+
+def build_description(ranked):
     lines = [
-        f"🏆 {campaign_name.upper()} — BEST WORLD RANKINGS",
+        "🏆 FALL 2026 + WINTER 2027 — BEST WORLD RANKINGS",
         "SpamShock + crisfer_96 | Top 25 PBs by worldwide rank",
         "",
     ]
@@ -158,9 +181,8 @@ def discord_request(url, method, payload=None):
         return json.loads(result) if result else {}
 
 
-def publish_leaderboard(data, embed):
+def publish_leaderboard(data, embed, message_id):
     payload = {"embeds": [embed]}
-    message_id = data.get("_world_rankings_message_id")
 
     if message_id:
         try:
@@ -169,6 +191,10 @@ def publish_leaderboard(data, embed):
                 "PATCH",
                 payload,
             )
+
+            data["_world_rankings_message_id"] = message_id
+            save_winter_data(data)
+
             print(f"Updated existing world rankings message ({message_id}).")
             return
 
@@ -192,7 +218,7 @@ def publish_leaderboard(data, embed):
         raise RuntimeError("Discord did not return a message ID.")
 
     data["_world_rankings_message_id"] = new_id
-    save_data(data)
+    save_winter_data(data)
 
     print(f"Created world rankings message ({new_id}).")
 
@@ -204,38 +230,67 @@ def main():
             "Check the GitHub Actions secret or local .env file."
         )
 
-    data = load_data()
+    # Read the archived Fall data without ever modifying it.
+    fall_data = load_data(FALL_DATA_FILE)
 
+    # Winter data is the only data file this script will save.
+    winter_data = load_data(WINTER_DATA_FILE)
+
+    # Fetch only the Winter campaign.
     campaign = get_json(
-        f"{BASE_URL}/campaign/seasonal/{CAMPAIGN_ID}"
+        f"{BASE_URL}/campaign/seasonal/{WINTER_CAMPAIGN_ID}"
     )
 
     maps = campaign.get("playlist") or []
 
     if not maps:
         raise RuntimeError(
-            "No campaign tracks were returned by Trackmania.io."
+            "No Winter campaign tracks were returned by Trackmania.io."
         )
 
-    campaign_name = campaign.get("name", "Fall 2026")
-
-    ranked = collect_ranked_records(
-        maps,
-        data.get("records", {}),
-        campaign_name,
+    fall_records = collect_fall_records(
+        fall_data.get("records", {})
     )
 
-    description = build_description(ranked, campaign_name)
+    winter_records = collect_winter_records(
+        maps,
+        winter_data.get("records", {}),
+    )
+
+    ranked = fall_records + winter_records
+
+    ranked.sort(
+        key=lambda item: (
+            item["world_rank"],
+            item["time_ms"],
+            item["player"].casefold(),
+        )
+    )
+
+    ranked = ranked[:TOP_COUNT]
+
+    print(f"Fall ranked records found: {len(fall_records)}")
+    print(f"Winter ranked records found: {len(winter_records)}")
+    print(f"Combined ranked records found: {len(fall_records) + len(winter_records)}")
+
+    description = build_description(ranked)
 
     embed = {
-        "title": f"{campaign_name} — Best World Rankings (Top 25)",
+        "title": "Fall 2026 + Winter 2027 — Best World Rankings (Top 25)",
         "description": description,
         "footer": {
             "text": "SpamShock and crisfer_96 • Saved PBs and worldwide ranks",
         },
     }
 
-    publish_leaderboard(data, embed)
+    # Reuse the existing message ID from the Fall archive.
+    # The archive itself is never saved or changed.
+    message_id = (
+        fall_data.get("_world_rankings_message_id")
+        or winter_data.get("_world_rankings_message_id")
+    )
+
+    publish_leaderboard(winter_data, embed, message_id)
 
     print(
         f"World rankings update complete: {len(ranked)} entries displayed."
