@@ -1,3 +1,4 @@
+
 import json
 import os
 import urllib.request
@@ -5,10 +6,11 @@ import urllib.error
 from pathlib import Path
 from dotenv import load_dotenv
 
-CAMPAIGN_ID = 157584
+CAMPAIGN_ID = 168508
 BASE_URL = "https://trackmania.io/api"
 FOLDER = Path(__file__).resolve().parent
-DATA_FILE = FOLDER / "pb_data.json"
+DATA_FILE = FOLDER / "winter_2027_data.json"
+
 load_dotenv(FOLDER / ".env")
 WEBHOOK_URL = os.getenv("LEADERBOARD_DISCORD_WEBHOOK_URL")
 
@@ -24,7 +26,7 @@ def get_json(url):
 
 def load_data():
     if not DATA_FILE.exists():
-        raise RuntimeError("pb_data.json was not found.")
+        raise RuntimeError("winter_2027_data.json was not found.")
     with open(DATA_FILE, "r", encoding="utf-8") as file:
         return json.load(file)
 
@@ -63,9 +65,11 @@ def build_description(maps, records, campaign_name):
         saved = records.get(map_uid, {})
         players = []
         missing = []
+
         for name in ("SpamShock", "crisfer_96"):
             record = saved.get(name)
             ms = record.get("time_ms") if record else None
+
             if ms is None:
                 missing.append(name)
             else:
@@ -77,6 +81,7 @@ def build_description(maps, records, campaign_name):
         if len(players) == 2:
             first, second = players
             gap = second[1] - first[1]
+
             if gap == 0:
                 lines.append(
                     f"🤝 {first[0].ljust(width)}  {format_time(first[1])} "
@@ -95,6 +100,7 @@ def build_description(maps, records, campaign_name):
                     f"   {second[0].ljust(width)}  {format_time(second[1])} "
                     f"({format_rank(second[2])})  (+{format_time(gap)})"
                 )
+
         elif len(players) == 1:
             name, ms, record = players[0]
             lines.append(
@@ -104,25 +110,38 @@ def build_description(maps, records, campaign_name):
 
         for name in missing:
             lines.append(f"   {name.ljust(width)}  —")
+
         if not players:
             lines.append("   No personal bests recorded")
+
         lines.append("")
 
     lines.append("🏆 Faster PB    (+time) = gap to the faster PB")
+
     description = "```text\n" + "\n".join(lines) + "\n```"
+
     if len(description) > 4096:
         raise RuntimeError(
             f"Leaderboard too long for one Discord embed ({len(description)} chars)."
         )
+
     return description
 
 
 def discord_request(url, method, payload=None):
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"User-Agent": "TrackmaniaLeaderboard/1.0"}
+
     if body is not None:
         headers["Content-Type"] = "application/json"
-    request = urllib.request.Request(url, data=body, headers=headers, method=method)
+
+    request = urllib.request.Request(
+        url,
+        data=body,
+        headers=headers,
+        method=method,
+    )
+
     with urllib.request.urlopen(request, timeout=30) as response:
         result = response.read().decode("utf-8")
         return json.loads(result) if result else {}
@@ -131,24 +150,40 @@ def discord_request(url, method, payload=None):
 def publish_leaderboard(data, embed):
     payload = {"embeds": [embed]}
     message_id = data.get("_leaderboard_message_id")
+
     if message_id:
         try:
-            discord_request(f"{WEBHOOK_URL}/messages/{message_id}", "PATCH", payload)
-            print(f"Updated existing leaderboard message ({message_id}).")
+            discord_request(
+                f"{WEBHOOK_URL}/messages/{message_id}",
+                "PATCH",
+                payload,
+            )
+            print(f"Updated existing Winter leaderboard message ({message_id}).")
             return
+
         except urllib.error.HTTPError as error:
             if error.code != 404:
                 raise
-            print("Saved message not found; creating a replacement.")
+
+            print("Saved Winter message not found; creating a replacement.")
 
     separator = "&" if "?" in WEBHOOK_URL else "?"
-    result = discord_request(WEBHOOK_URL + separator + "wait=true", "POST", payload)
+
+    result = discord_request(
+        WEBHOOK_URL + separator + "wait=true",
+        "POST",
+        payload,
+    )
+
     new_id = result.get("id")
+
     if not new_id:
         raise RuntimeError("Discord did not return a message ID.")
+
     data["_leaderboard_message_id"] = new_id
     save_data(data)
-    print(f"Created leaderboard message ({new_id}).")
+
+    print(f"Created Winter leaderboard message ({new_id}).")
 
 
 def main():
@@ -157,21 +192,41 @@ def main():
             "LEADERBOARD_DISCORD_WEBHOOK_URL is missing. "
             "Check the GitHub Actions secret or local .env file."
         )
+
     data = load_data()
-    campaign = get_json(f"{BASE_URL}/campaign/seasonal/{CAMPAIGN_ID}")
+
+    campaign = get_json(
+        f"{BASE_URL}/campaign/seasonal/{CAMPAIGN_ID}"
+    )
+
     maps = campaign.get("playlist") or []
+
     if not maps:
-        raise RuntimeError("No campaign tracks were returned by Trackmania.io.")
+        raise RuntimeError(
+            "No Winter campaign tracks were returned by Trackmania.io."
+        )
+
     maps.sort(key=lambda item: item.get("position", 0))
-    campaign_name = campaign.get("name", "Seasonal Campaign")
-    description = build_description(maps, data.get("records", {}), campaign_name)
+
+    campaign_name = campaign.get("name", "Winter 2027")
+
+    description = build_description(
+        maps,
+        data.get("records", {}),
+        campaign_name,
+    )
+
     embed = {
         "title": f"{campaign_name} — Head-to-Head PB Leaderboard",
         "description": description,
-        "footer": {"text": "Personal bests and worldwide ranks from the Trackmania PB tracker"},
+        "footer": {
+            "text": "Personal bests and worldwide ranks from the Trackmania PB tracker",
+        },
     }
+
     publish_leaderboard(data, embed)
-    print("Leaderboard update complete.")
+
+    print("Winter leaderboard update complete.")
 
 
 if __name__ == "__main__":
